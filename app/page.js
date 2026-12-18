@@ -103,7 +103,7 @@ export default function HomePage() {
                     soldOut ? "text-red-600" : "text-emerald-700"
                   }`}
                 >
-                  {soldOut ? "Суудал дууссан" : `Seats left: ${bus.seats}`}
+                  {soldOut ? "No seats left" : `Seats left: ${bus.seats}`}
                 </div>
               </Link>
             );

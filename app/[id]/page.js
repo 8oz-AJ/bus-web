@@ -16,6 +16,9 @@ export default function BusDetailPage() {
   const [customer, setCustomer] = useState("");
   const [quantity, setQuantity] = useState("1");
 
+  const [editingId, setEditingId] = useState(null);
+  const [editQuantity, setEditQuantity] = useState("1");
+
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
@@ -24,7 +27,7 @@ export default function BusDetailPage() {
     const busData = await busRes.json();
 
     if (!busRes.ok) {
-      setNotFoundError(busData.errorMessage || "Couldn't find bus");
+      setNotFoundError(busData.errorMessage || "Bus not found");
       return;
     }
 
@@ -36,7 +39,7 @@ export default function BusDetailPage() {
   }
 
   useEffect(() => {
-    loadData().catch(() => setNotFoundError("Can't connect to server"));
+    loadData().catch(() => setNotFoundError("Could not connect to the server"));
   }, [id]);
 
   async function handleSubmit(e) {
@@ -44,42 +47,96 @@ export default function BusDetailPage() {
     setErrorMessage("");
     setSuccessMessage("");
 
-    const res = await fetch(`${API}/buses/${id}/bookings`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        customer,
-        quantity: Number(quantity),
-      }),
-    });
+    try {
+      const res = await fetch(`${API}/buses/${id}/bookings`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          customer,
+          quantity: Number(quantity),
+        }),
+      });
 
-    const data = await res.json();
+      const data = await res.json();
 
-    if (!res.ok) {
-      setErrorMessage(data.errorMessage);
-      return;
+      if (!res.ok) {
+        setErrorMessage(data.errorMessage);
+        return;
+      }
+
+      setSuccessMessage(
+        `${customer.trim()}, booked ${Number(quantity)} seat(s). Booking #${data.lastCreatedId}`,
+      );
+      setCustomer("");
+      setQuantity("1");
+      await loadData();
+    } catch {
+      setErrorMessage("Could not connect to the server");
     }
-
-    setSuccessMessage(
-      `${customer.trim()},${Number(quantity)} seat confirmed. Order №${data.lastCreatedId}`,
-    );
-    setCustomer("");
-    setQuantity("1");
-    await loadData();
   }
+
   async function handleCancel(bookingId) {
     setErrorMessage("");
     setSuccessMessage("");
-    const res = await fetch(`${API}/bookings/${bookingId}`, {
-      method: "DELETE",
-    });
-    const data = await res.json();
-    if (!res.ok) {
-      setErrorMessage(data.errorMessage);
-      return;
+
+    try {
+      const res = await fetch(`${API}/bookings/${bookingId}`, {
+        method: "DELETE",
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setErrorMessage(data.errorMessage);
+        return;
+      }
+
+      if (editingId === bookingId) {
+        setEditingId(null);
+      }
+
+      setSuccessMessage(`Booking #${data.deletedId} canceled`);
+      await loadData();
+    } catch {
+      setErrorMessage("Could not connect to the server");
     }
-    setSuccessMessage(`Order №${data.deletedId} cancelled`);
-    await loadData();
+  }
+
+  function startEdit(booking) {
+    setErrorMessage("");
+    setSuccessMessage("");
+    setEditingId(booking.id);
+    setEditQuantity(String(booking.quantity));
+  }
+
+  async function handleUpdate(bookingId) {
+    setErrorMessage("");
+    setSuccessMessage("");
+
+    try {
+      const res = await fetch(`${API}/bookings/${bookingId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          quantity: Number(editQuantity),
+        }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        setErrorMessage(data.errorMessage);
+        return;
+      }
+
+      setEditingId(null);
+      setSuccessMessage(
+        `Booking #${data.updatedId} updated (${data.quantity} seat(s))`,
+      );
+      await loadData();
+    } catch {
+      setErrorMessage("Could not connect to the server");
+    }
   }
 
   if (notFoundError) {
@@ -91,7 +148,7 @@ export default function BusDetailPage() {
             href="/"
             className="inline-block text-sm font-semibold text-slate-700 hover:text-slate-900"
           >
-            ← All bus trips
+            ← All buses
           </Link>
         </div>
       </main>
@@ -115,7 +172,7 @@ export default function BusDetailPage() {
           href="/"
           className="inline-flex items-center gap-1 text-sm font-semibold text-slate-600 hover:text-slate-900"
         >
-          ← All bus trips
+          ← All buses
         </Link>
 
         <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4">
@@ -124,20 +181,19 @@ export default function BusDetailPage() {
               <span className="text-4xl">{bus.emoji}</span>
               <div>
                 <h1 className="text-2xl font-extrabold">{bus.city}</h1>
-                <p className="text-sm text-slate-500">
-                  Moving time: {bus.time}
-                </p>
+                <p className="text-sm text-slate-500">Departure: {bus.time}</p>
               </div>
             </div>
             <div className="text-right">
-              <div className="text-xl font-bold">{bus.price}₮</div>
+              <div className="text-xl font-bold">
+                {bus.price.toLocaleString("en-US")}₮
+              </div>
               <div
-                className={`text-sm font-semibold ${bus.seats === 0 ? "text-red-600" : "text-emerald-700"}`}
+                className={`text-sm font-semibold ${
+                  bus.seats === 0 ? "text-red-600" : "text-emerald-700"
+                }`}
               >
-                {" "}
-                {bus.seats === 0
-                  ? "No seats available"
-                  : `Үлдсэн суудал: ${bus.seats}`}
+                {bus.seats === 0 ? "Sold out" : `Seats left: ${bus.seats}`}
               </div>
             </div>
           </div>
@@ -147,7 +203,7 @@ export default function BusDetailPage() {
           onSubmit={handleSubmit}
           className="bg-white rounded-3xl border border-slate-200 p-6 space-y-4"
         >
-          <h2 className="text-lg font-bold">Order seats</h2>
+          <h2 className="text-lg font-bold">Book seats</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
@@ -165,7 +221,7 @@ export default function BusDetailPage() {
 
             <div className="space-y-1.5">
               <label className="block text-sm font-medium text-slate-700">
-                Seat number
+                Number of seats
               </label>
               <input
                 type="number"
@@ -178,14 +234,15 @@ export default function BusDetailPage() {
           </div>
 
           <div className="text-sm font-bold text-slate-800">
-            Total: {totalPreview}₮
+            Total: {totalPreview.toLocaleString("en-US")}₮
           </div>
 
           <button
             type="submit"
-            className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 text-sm transition cursor-pointer"
+            disabled={bus.seats === 0}
+            className="w-full rounded-xl bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-semibold py-2.5 text-sm transition cursor-pointer"
           >
-            Order seats
+            {bus.seats === 0 ? "Sold out" : "Order seats"}
           </button>
 
           {successMessage && (
@@ -199,34 +256,80 @@ export default function BusDetailPage() {
         </form>
 
         <div className="bg-white rounded-3xl border border-slate-200 p-6 space-y-3">
-          <h2 className="text-lg font-bold">Orders ({bookings.length})</h2>
+          <h2 className="text-lg font-bold">Bookings ({bookings.length})</h2>
 
           {bookings.length === 0 ? (
-            <p className="text-sm text-slate-500">Nothing so far.</p>
+            <p className="text-sm text-slate-500">No bookings yet.</p>
           ) : (
             <ul className="divide-y divide-slate-100">
-              {bookings.map((b) => (
-                <li
-                  key={b.id}
-                  className="py-3 flex items-center justify-between gap-3 text-sm"
-                >
-                  <div>
-                    <span className="font-semibold">
-                      №{b.id} {b.customer}
-                    </span>
-                    <span className="text-slate-600">
-                      , {b.quantity} seats · {b.total}₮
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleCancel(b.id)}
-                    className="rounded-lg border border-red-200 text-red-600 hover:bg-red-50 px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
+              {bookings.map((b) => {
+                const isEditing = editingId === b.id;
+
+                return (
+                  <li
+                    key={b.id}
+                    className="py-3 flex flex-wrap items-center justify-between gap-3 text-sm"
                   >
-                    Cancel
-                  </button>
-                </li>
-              ))}
+                    {isEditing ? (
+                      <div className="flex flex-wrap items-center gap-2 flex-1">
+                        <span className="font-semibold">
+                          #{b.id} {b.customer}
+                        </span>
+                        <input
+                          type="number"
+                          min="1"
+                          value={editQuantity}
+                          onChange={(e) => setEditQuantity(e.target.value)}
+                          className="w-20 rounded-lg border border-slate-300 px-2.5 py-1 text-sm outline-none focus:border-slate-900"
+                        />
+                        <span className="text-xs text-slate-500">seat(s)</span>
+                        <button
+                          type="button"
+                          onClick={() => handleUpdate(b.id)}
+                          className="rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
+                        >
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div>
+                          <span className="font-semibold">
+                            #{b.id} {b.customer}
+                          </span>
+                          <span className="text-slate-600">
+                            , {b.quantity} seat(s) ·{" "}
+                            {b.total.toLocaleString("en-US")}₮
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={() => startEdit(b)}
+                            className="rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleCancel(b.id)}
+                            className="rounded-lg border border-red-200 text-red-600 hover:bg-red-50 px-3 py-1.5 text-xs font-semibold transition cursor-pointer"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </div>
